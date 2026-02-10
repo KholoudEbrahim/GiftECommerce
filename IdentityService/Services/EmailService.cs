@@ -34,37 +34,51 @@ namespace IdentityService.Services
             message.Body = new BodyBuilder
             {
                 HtmlBody = $"""
-        <h2>Password Reset</h2>
-        <p>Your reset code is:</p>
-        <h1>{resetCode}</h1>
-        <p>This code will expire in 15 minutes.</p>
-        """
+                    <h2>Password Reset</h2>
+                    <p>Your reset code is:</p>
+                    <h1>{resetCode}</h1>
+                    <p>This code will expire in 15 minutes.</p>
+                """
             }.ToMessageBody();
 
             using var client = new SmtpClient();
 
-   
-            client.ServerCertificateValidationCallback = (s, c, h, e) => true;
+  
+            if (_environment.IsDevelopment())
+                client.ServerCertificateValidationCallback = (s, c, h, e) => true;
 
             try
             {
+                _logger.LogInformation("Connecting to SMTP server {Server}:{Port}", settings["SmtpServer"], settings["SmtpPort"]);
+
                 await client.ConnectAsync(
                     settings["SmtpServer"],
                     int.Parse(settings["SmtpPort"]!),
                     settings["SmtpPort"] == "465" ? SecureSocketOptions.SslOnConnect : SecureSocketOptions.StartTls
                 );
 
-                await client.AuthenticateAsync(
-                    settings["SmtpUsername"],
-                    settings["SmtpPassword"] 
-                );
+                _logger.LogInformation("Connected to SMTP server, authenticating...");
+
+                await client.AuthenticateAsync(settings["SmtpUsername"], settings["SmtpPassword"]);
+
+                _logger.LogInformation("Authenticated successfully, sending email...");
 
                 await client.SendAsync(message);
+
+                _logger.LogInformation("Email sent to {Email}", email);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Failed to send email to {Email}", email);
+                throw;
             }
             finally
             {
+                _logger.LogInformation("Disconnecting from SMTP server");
                 await client.DisconnectAsync(true);
             }
         }
     }
+
+
 }
